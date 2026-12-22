@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Starter: chart page</title>
+<!--
+  Copy the blocks you need. Every chart here is CSS or inline SVG with no
+  library. Bar widths come from --v (a percent of the row's shared scale), so
+  set them from the data: width = value / max * 100.
+-->
+<style>
+  :root {
+    --bg: #000; --fg: #fff; --fg2: #a3a3a3; --fg3: #6b6b6b;
+    --line: #262626; --track: #333;
+    --accent: #ffb000;            /* one accent, for the point of the page */
+    --s1: #e0e0e0;                /* the subject series */
+    --s2: #c8c8c8;                /* everything else */
+    --up: #3fbf7f; --down: #f0524f;
+    --c1: #e07a4f; --c2: #4d8fe8;  /* two series that compete, e.g. A vs B */
+    --display: "Bebas Neue", "Oswald", "Avenir Next Condensed", "Arial Narrow", Impact, sans-serif;
+    --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", system-ui, sans-serif;
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.5 var(--sans);
+         font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
+  main { max-width: 1100px; margin: 0 auto; padding: 48px 16px 64px; }
+  section { margin-top: 64px; }
+
+  /* Headline: the result in white, the qualifier in gray. */
+  .hl { font: 400 clamp(44px, 9vw, 96px)/.92 var(--display); font-stretch: condensed;
+        text-transform: uppercase; letter-spacing: -.01em; margin: 0; }
+  .hl em { font-style: normal; color: var(--accent); }
+  .hl .q { display: block; color: var(--fg3); }
+  .lede { color: var(--fg2); font-size: clamp(17px, 2.4vw, 22px); max-width: 60ch; margin: 20px 0 0; }
+  .lede b { color: var(--fg); }
+  h2 { font: 600 20px/1.3 var(--sans); margin: 0; }
+  .cap { color: var(--fg2); margin: 4px 0 20px; max-width: 75ch; }
+  .mono { font-family: var(--mono); }
+
+  /* Rows: label | bar | big number. Labels stack above the bar on phones. */
+  .rows { border-top: 1px solid var(--line); }
+  .row { display: grid; grid-template-columns: minmax(140px, 220px) 1fr minmax(80px, auto);
+         gap: 8px 24px; align-items: center; padding: 18px 0; border-bottom: 1px solid var(--line); }
+  .row .name { font: 400 clamp(24px, 3.4vw, 36px)/1 var(--display); font-stretch: condensed;
+               text-transform: uppercase; color: var(--fg2); }
+  .row .name small { display: block; font: 12px/1.6 var(--mono); text-transform: none; color: var(--fg3); }
+  .row .big { font: 400 clamp(32px, 5vw, 56px)/1 var(--display); text-align: right; color: var(--fg2); }
+  .row.subject .name, .row.subject .big { color: var(--fg); }
+  @media (max-width: 640px) {
+    .row { grid-template-columns: 1fr auto; }
+    .row .bar, .row .pair { grid-column: 1 / -1; grid-row: 2; }
+  }
+
+  /* Stacked phase bar. Segments sized by --v; a 3px black gap between them. */
+  .bar { display: flex; gap: 3px; height: 44px; }
+  .seg { width: calc(var(--v) * 1%); min-width: 6px; display: flex; align-items: center;
+         padding: 0 10px; font: 700 15px var(--mono); color: #000; overflow: hidden; white-space: nowrap;
+         container-type: inline-size; }
+  /* A value that cannot fit its segment is hidden, never clipped. */
+  @container (max-width: 44px) { .seg > span { display: none; } }
+  .seg.wait  { background: repeating-linear-gradient(-45deg, var(--accent) 0 9px, #000 9px 15px); }
+  .seg.wait span { background: #000; color: var(--accent); padding: 1px 6px; }
+  .seg.write { background: var(--s2); justify-content: flex-end; }
+  .row.subject .seg.write { background: var(--fg); }
+  .seg.tools { background: transparent; box-shadow: inset 0 0 0 1.5px var(--fg3); padding: 0; }
+
+  /* Before/after at the same scale: thin gray track, thick white bar. */
+  .pair { display: grid; gap: 6px; }
+  .pair i { display: block; height: 6px; border-radius: 3px; width: calc(var(--v) * 1%); min-width: 6px; }
+  .pair .was { background: var(--track); }
+  .pair .now { background: var(--fg); }
+  .pair .txt { font: 14px var(--mono); color: var(--fg3); }
+  .pair .txt b { color: var(--fg); font-weight: 600; }
+
+  /* Stat row with deltas. */
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+           border-block: 1px solid var(--line); }
+  .stat { padding: 18px 20px; border-left: 1px solid var(--line); }
+  .stat:first-child { border-left: 0; padding-left: 0; }
+  @media (max-width: 640px) {
+    .stats { grid-template-columns: 1fr 1fr; }
+    .stat { border-left: 0; padding-left: 0; }
+    .stat:nth-child(even) { border-left: 1px solid var(--line); padding-left: 16px; }
+    .stat:nth-child(n+3) { border-top: 1px solid var(--line); }
+  }
+  .stat .k { color: var(--fg2); font-size: 15px; }
+  .stat .v { font: 600 44px/1.15 var(--sans); letter-spacing: -.02em; }
+  .stat .v small { font-size: 18px; font-weight: 400; color: var(--fg2); margin-left: 4px; letter-spacing: 0; }
+  .stat .d { color: var(--fg2); font-size: 15px; }
+  .up { color: var(--up); } .down { color: var(--down); }
+
+  /* Line chart: SVG draws marks only (stretched, strokes stay crisp);
+     HTML draws text, positioned by percent, so labels never scale. */
+  .plot { position: relative; height: 260px; margin: 8px 48px 28px 40px; }
+  .plot svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .plot svg * { vector-effect: non-scaling-stroke; }
+  .plot .t { position: absolute; font: 12px var(--mono); color: var(--fg3); white-space: nowrap; }
+  .plot .y { left: -8px; transform: translate(-100%, -50%); }
+  .plot .x { bottom: -24px; transform: translateX(-50%); }
+  .plot .end { color: var(--fg); font-weight: 700; transform: translate(10px, -50%); }
+  .plot .ev { top: -20px; transform: translateX(-50%); color: var(--fg); }
+  .dot { position: absolute; width: 10px; height: 10px; border-radius: 50%; background: var(--accent);
+         transform: translate(-50%, -50%); }
+  ol.events { list-style: none; padding: 0; margin: 12px 0 0; color: var(--fg2); }
+  ol.events li { display: flex; gap: 10px; align-items: baseline; padding: 3px 0; }
+  ol.events li::before { content: attr(data-n); flex: none; width: 22px; height: 22px; border: 1px solid var(--fg3);
+                         border-radius: 50%; font: 12px/20px var(--mono); text-align: center; color: var(--fg); }
+
+  /* Two-sided title: each name underlined in its series color (the legend). */
+  .vs { font: 800 clamp(40px, 9vw, 104px)/1 var(--sans); letter-spacing: -.045em; margin: 0; }
+  .vs u { text-decoration: none; display: inline-block; padding-bottom: 10px; border-bottom: 8px solid var(--c); }
+  .vs .g { color: var(--fg3); font-weight: 700; }
+  .trio { display: flex; flex-wrap: wrap; gap: 16px 64px; margin-top: 40px; }
+  .trio .v { font: 700 clamp(48px, 8vw, 80px)/1 var(--sans); letter-spacing: -.03em; }
+  .trio .v small { font-size: .45em; font-weight: 400; color: var(--fg2); margin-left: 2px; }
+  .trio .k { color: var(--fg2); font-size: 17px; margin-top: 6px; }
+  .sw { display: inline-block; width: 11px; height: 11px; border-radius: 2px; margin-right: 8px; vertical-align: -1px; }
+
+  /* Event labels above a chart, staggered so they never collide. */
+  .plot.events-top { margin-top: 120px; }
+  .evl { position: absolute; bottom: 100%; height: var(--h); border-left: 1px solid #555;
+         padding-left: 8px; font: 600 14px var(--sans); color: var(--fg); white-space: nowrap; }
+  .evl span { font: 400 12px var(--mono); color: var(--fg3); margin-left: 6px; }
+  .inlbl { position: absolute; font-size: 14px; color: var(--fg2); }
+
+  /* Hero number beside a dot plot of past days, normal band and today's stem. */
+  .hero { display: grid; grid-template-columns: minmax(240px, 1fr) 2fr; gap: 32px 48px; align-items: end; }
+  @media (max-width: 760px) { .hero { grid-template-columns: 1fr; } }
+  .hero .num { font: 700 clamp(88px, 14vw, 160px)/.9 var(--sans); letter-spacing: -.05em; }
+  .hero .num small { font-size: .26em; color: var(--accent); letter-spacing: 0; margin-left: 12px; }
+  .dots { position: relative; height: 130px; margin: 24px 40px 28px 0; border-bottom: 1px solid #333; }
+  .dots i { position: absolute; width: 7px; height: 7px; margin-bottom: 2px; border-radius: 50%;
+            background: #8a8a8a; transform: translateX(-50%); }
+  .dots .band { position: absolute; top: 0; bottom: 0; background: #141414; }
+  .dots .norm { position: absolute; top: 0; bottom: 0; border-left: 1px solid #bbb; }
+  .dots .norm span { position: absolute; right: 8px; top: -20px; font-size: 13px; color: var(--fg2); white-space: nowrap; }
+  .dots .today { position: absolute; left: 100%; top: 0; bottom: -5px; border-left: 2px solid var(--accent); }
+  .dots .today::after { content: ""; position: absolute; left: -6px; bottom: 0; width: 10px; height: 10px;
+                        border-radius: 50%; background: var(--accent); }
+  .dots .today span { position: absolute; left: 8px; top: -2px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+  .dots .t { position: absolute; top: calc(100% + 8px); font: 12px var(--mono); color: var(--fg3); transform: translateX(-50%); }
+
+  /* Legend and provenance footer. */
+  .legend { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-top: 18px; font: 14px var(--mono); color: var(--fg2); }
+  .legend i { display: inline-block; width: 28px; height: 12px; margin-right: 8px; vertical-align: -1px; }
+  .foot { margin-top: 48px; padding-top: 14px; border-top: 1px solid var(--line); font: 13px var(--mono); color: var(--fg3); }
+</style>
+</head>
+<body>
+<main>
+
+<h1 class="hl">Hydrogen is <em>3x faster</em> than Carbon. <span class="q">Still 2x slower than Sol.</span></h1>
+<p class="lede">Same code review, same brief. Most of Carbon's time passes <b>before it writes anything</b>.</p>
+
+<!-- Stacked phase bars. One scale for all rows: max total 14:08 = 848 s. -->
+<section>
+  <div class="rows">
+    <div class="row subject">
+      <div class="name">Gemini 4 Hydrogen<small>this thread</small></div>
+      <div class="bar"><div class="seg wait" style="--v:9.4"><span>1:20</span></div><div class="seg write" style="--v:22.4"><span>3:10</span></div><div class="seg tools" style="--v:1.6"></div></div>
+      <div class="big">4:43</div>
+    </div>
+    <div class="row">
+      <div class="name">Gemini 4 Carbon</div>
+      <div class="bar"><div class="seg wait" style="--v:46.2"><span>6:32</span></div><div class="seg write" style="--v:52.2"><span>7:23</span></div><div class="seg tools" style="--v:1.6"></div></div>
+      <div class="big">14:08</div>
+    </div>
+    <div class="row">
+      <div class="name">GPT-6.1 Sol</div>
+      <div class="bar"><div class="seg wait" style="--v:2.4"></div><div class="seg write" style="--v:13.8"><span>1:57</span></div><div class="seg tools" style="--v:1.6"></div></div>
+      <div class="big">2:17</div>
+    </div>
+  </div>
+  <div class="legend">
+    <span><i style="background:repeating-linear-gradient(-45deg,var(--accent) 0 5px,#000 5px 8px)"></i>waits for the answer to start</span>
+    <span><i style="background:var(--fg)"></i>writes</span>
+    <span><i style="box-shadow:inset 0 0 0 1.5px var(--fg3)"></i>tools</span>
+  </div>
+</section>
+
+<!-- Before/after, drawn to the same scale per row. -->
+<section>
+  <h2>Loads a lot faster this week</h2>
+  <p class="cap">Gray is before, white is now, drawn to the same scale.</p>
+  <div class="rows">
+    <div class="row">
+      <div style="font-size:20px">Open a 41,000 item thread</div>
+      <div class="pair"><i class="was" style="--v:100"></i><i class="now" style="--v:1.4"></i><div class="txt">2,230 ms → <b>31 ms</b></div></div>
+      <div class="big" style="color:var(--fg)">72×</div>
+    </div>
+    <div class="row">
+      <div style="font-size:20px">Reconnect mobile on slow 3G</div>
+      <div class="pair"><i class="was" style="--v:100"></i><i class="now" style="--v:27.8"></i><div class="txt">7.9 s → <b>2.2 s</b></div></div>
+      <div class="big" style="color:var(--fg)">3.6×</div>
+    </div>
+  </div>
+</section>
+
+<!-- Stat row, then the history behind it. -->
+<section>
+  <div class="stats">
+    <div class="stat"><div class="k">Release build, now</div><div class="v">8.6<small>min</small></div><div class="d"><span class="up">-65%</span> from 25 peak</div></div>
+    <div class="stat"><div class="k">CI on main, median</div><div class="v">4.3<small>min</small></div><div class="d"><span class="down">+131%</span> from 1.9 in Sep</div></div>
+    <div class="stat"><div class="k">Merged, last 24 h</div><div class="v">503</div><div class="d"><span style="color:var(--accent)">3.4x</span> a normal day</div></div>
+  </div>
+</section>
+
+<!-- Line chart with a normal band, a normal line, numbered events and a labeled end.
+     viewBox is 0..100 on both axes; y = 100 - value / yMax * 100 (yMax = 600 here). -->
+<section>
+  <h2>Merged PRs per day</h2>
+  <p class="cap">Trailing 24 hours, sampled hourly. The band is the middle half of the last 28 days.</p>
+  <div class="plot">
+    <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+      <rect x="0" y="55" width="100" height="32" fill="#141414"/>
+      <g stroke="#1f1f1f" stroke-width="1"><line x1="0" y1="33.3" x2="100" y2="33.3"/><line x1="0" y1="66.7" x2="100" y2="66.7"/></g>
+      <line x1="0" y1="75" x2="100" y2="75" stroke="#777" stroke-width="1"/>
+      <g stroke="#555" stroke-dasharray="3 3" stroke-width="1"><line x1="22" y1="0" x2="22" y2="100"/><line x1="78" y1="0" x2="78" y2="100"/></g>
+      <path d="M0 76 L8 74 L14 78 L22 52 L30 50 L36 72 L46 70 L54 88 L62 90 L70 80 L78 72 L84 46 L90 20 L96 14 L100 16 L100 100 L0 100 Z" fill="var(--accent)" opacity=".1"/>
+      <path d="M0 76 L8 74 L14 78 L22 52 L30 50 L36 72 L46 70 L54 88 L62 90 L70 80 L78 72 L84 46 L90 20 L96 14 L100 16" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>
+      <line x1="0" y1="100" x2="100" y2="100" stroke="#444" stroke-width="1"/>
+    </svg>
+    <span class="t y" style="top:33.3%">400</span><span class="t y" style="top:66.7%">200</span><span class="t y" style="top:100%">0</span>
+    <span class="t" style="top:75%;left:100%;transform:translate(8px,-50%)">normal</span>
+    <span class="t ev" style="left:22%">1</span><span class="t ev" style="left:78%">2</span>
+    <span class="t x" style="left:0%">Oct 30</span><span class="t x" style="left:50%">Nov 5</span><span class="t x" style="left:100%">Nov 12</span>
+    <i class="dot" style="left:100%;top:16%"></i><span class="t end" style="left:100%;top:16%">503</span>
+  </div>
+  <ol class="events">
+    <li data-n="1">Nov 1: platform builds split, Windows no longer waits for Linux</li>
+    <li data-n="2">Nov 9: uploads stop recompressing</li>
+  </ol>
+</section>
+
+<!-- A vs B over time. One path drawn twice, clipped above and below 50%, so the
+     color says who is ahead. The fill runs from the line to the baseline. -->
+<section>
+  <h1 class="vs"><u style="--c:var(--c1)">Alpha</u> <span class="g">vs</span> <u style="--c:var(--c2)">Beta</u></h1>
+  <p class="lede">Which tool users send their work to. Mar 7 to Nov 9.</p>
+  <div class="trio">
+    <div><div class="v">52<small>%</small></div><div class="k">7 days before launch</div></div>
+    <div><div class="v">64<small>%</small></div><div class="k">7 days after</div></div>
+    <div><div class="v">75<small>%</small></div><div class="k">Last 7 days</div></div>
+  </div>
+  <h2 style="margin-top:56px">Alpha share of turns</h2>
+  <p class="cap">Daily. 50% is an even split. Each vertical line is a release.</p>
+  <div class="plot events-top" style="height:300px">
+    <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+      <defs>
+        <clipPath id="above"><rect x="0" y="-10" width="100" height="60"/></clipPath>
+        <clipPath id="below"><rect x="0" y="50" width="100" height="60"/></clipPath>
+      </defs>
+      <g stroke="#1f1f1f" stroke-width="1"><line x1="0" y1="0" x2="100" y2="0"/><line x1="0" y1="25" x2="100" y2="25"/><line x1="0" y1="75" x2="100" y2="75"/></g>
+      <path d="M0.00 99.0 L1.25 99.0 L2.50 99.0 L3.75 99.0 L5.00 71.3 L6.25 72.6 L7.50 67.9 L8.75 70.6 L10.00 71.3 L11.25 66.0 L12.50 58.1 L13.75 59.2 L15.00 59.1 L16.25 66.1 L17.50 61.1 L18.75 64.1 L20.00 65.0 L21.25 65.3 L22.50 63.2 L23.75 52.6 L25.00 53.4 L26.25 53.1 L27.50 52.6 L28.75 60.5 L30.00 58.3 L31.25 53.2 L32.50 51.2 L33.75 48.8 L35.00 47.9 L36.25 58.4 L37.50 50.5 L38.75 49.0 L40.00 50.7 L41.25 54.7 L42.50 50.0 L43.75 54.7 L45.00 42.3 L46.25 42.7 L47.50 46.5 L48.75 49.4 L50.00 40.3 L51.25 44.4 L52.50 39.4 L53.75 39.3 L55.00 43.5 L56.25 44.2 L57.50 41.0 L58.75 42.8 L60.00 45.9 L61.25 43.3 L62.50 35.6 L63.75 45.8 L65.00 45.2 L66.25 36.4 L67.50 40.7 L68.75 36.5 L70.00 36.8 L71.25 38.0 L72.50 28.2 L73.75 38.9 L75.00 35.2 L76.25 37.6 L77.50 30.9 L78.75 35.3 L80.00 33.6 L81.25 27.5 L82.50 32.9 L83.75 29.0 L85.00 23.5 L86.25 34.2 L87.50 34.1 L88.75 31.2 L90.00 23.1 L91.25 24.6 L92.50 29.3 L93.75 27.4 L95.00 28.9 L96.25 24.4 L97.50 29.6 L98.75 19.8 L100.00 16.5 L100 50 L0 50 Z" fill="var(--c1)" opacity=".2" clip-path="url(#above)"/>
+      <path d="M0.00 99.0 L1.25 99.0 L2.50 99.0 L3.75 99.0 L5.00 71.3 L6.25 72.6 L7.50 67.9 L8.75 70.6 L10.00 71.3 L11.25 66.0 L12.50 58.1 L13.75 59.2 L15.00 59.1 L16.25 66.1 L17.50 61.1 L18.75 64.1 L20.00 65.0 L21.25 65.3 L22.50 63.2 L23.75 52.6 L25.00 53.4 L26.25 53.1 L27.50 52.6 L28.75 60.5 L30.00 58.3 L31.25 53.2 L32.50 51.2 L33.75 48.8 L35.00 47.9 L36.25 58.4 L37.50 50.5 L38.75 49.0 L40.00 50.7 L41.25 54.7 L42.50 50.0 L43.75 54.7 L45.00 42.3 L46.25 42.7 L47.50 46.5 L48.75 49.4 L50.00 40.3 L51.25 44.4 L52.50 39.4 L53.75 39.3 L55.00 43.5 L56.25 44.2 L57.50 41.0 L58.75 42.8 L60.00 45.9 L61.25 43.3 L62.50 35.6 L63.75 45.8 L65.00 45.2 L66.25 36.4 L67.50 40.7 L68.75 36.5 L70.00 36.8 L71.25 38.0 L72.50 28.2 L73.75 38.9 L75.00 35.2 L76.25 37.6 L77.50 30.9 L78.75 35.3 L80.00 33.6 L81.25 27.5 L82.50 32.9 L83.75 29.0 L85.00 23.5 L86.25 34.2 L87.50 34.1 L88.75 31.2 L90.00 23.1 L91.25 24.6 L92.50 29.3 L93.75 27.4 L95.00 28.9 L96.25 24.4 L97.50 29.6 L98.75 19.8 L100.00 16.5 L100 50 L0 50 Z" fill="var(--c2)" opacity=".16" clip-path="url(#below)"/>
+      <line x1="0" y1="50" x2="100" y2="50" stroke="#777" stroke-width="1"/>
+      <g stroke="#555" stroke-width="1"><line x1="38" y1="0" x2="38" y2="100"/><line x1="52" y1="0" x2="52" y2="100"/><line x1="76" y1="0" x2="76" y2="100"/><line x1="86" y1="0" x2="86" y2="100"/></g>
+      <path d="M0.00 99.0 L1.25 99.0 L2.50 99.0 L3.75 99.0 L5.00 71.3 L6.25 72.6 L7.50 67.9 L8.75 70.6 L10.00 71.3 L11.25 66.0 L12.50 58.1 L13.75 59.2 L15.00 59.1 L16.25 66.1 L17.50 61.1 L18.75 64.1 L20.00 65.0 L21.25 65.3 L22.50 63.2 L23.75 52.6 L25.00 53.4 L26.25 53.1 L27.50 52.6 L28.75 60.5 L30.00 58.3 L31.25 53.2 L32.50 51.2 L33.75 48.8 L35.00 47.9 L36.25 58.4 L37.50 50.5 L38.75 49.0 L40.00 50.7 L41.25 54.7 L42.50 50.0 L43.75 54.7 L45.00 42.3 L46.25 42.7 L47.50 46.5 L48.75 49.4 L50.00 40.3 L51.25 44.4 L52.50 39.4 L53.75 39.3 L55.00 43.5 L56.25 44.2 L57.50 41.0 L58.75 42.8 L60.00 45.9 L61.25 43.3 L62.50 35.6 L63.75 45.8 L65.00 45.2 L66.25 36.4 L67.50 40.7 L68.75 36.5 L70.00 36.8 L71.25 38.0 L72.50 28.2 L73.75 38.9 L75.00 35.2 L76.25 37.6 L77.50 30.9 L78.75 35.3 L80.00 33.6 L81.25 27.5 L82.50 32.9 L83.75 29.0 L85.00 23.5 L86.25 34.2 L87.50 34.1 L88.75 31.2 L90.00 23.1 L91.25 24.6 L92.50 29.3 L93.75 27.4 L95.00 28.9 L96.25 24.4 L97.50 29.6 L98.75 19.8 L100.00 16.5" fill="none" stroke="var(--c1)" stroke-width="2" stroke-linejoin="round" clip-path="url(#above)"/>
+      <path d="M0.00 99.0 L1.25 99.0 L2.50 99.0 L3.75 99.0 L5.00 71.3 L6.25 72.6 L7.50 67.9 L8.75 70.6 L10.00 71.3 L11.25 66.0 L12.50 58.1 L13.75 59.2 L15.00 59.1 L16.25 66.1 L17.50 61.1 L18.75 64.1 L20.00 65.0 L21.25 65.3 L22.50 63.2 L23.75 52.6 L25.00 53.4 L26.25 53.1 L27.50 52.6 L28.75 60.5 L30.00 58.3 L31.25 53.2 L32.50 51.2 L33.75 48.8 L35.00 47.9 L36.25 58.4 L37.50 50.5 L38.75 49.0 L40.00 50.7 L41.25 54.7 L42.50 50.0 L43.75 54.7 L45.00 42.3 L46.25 42.7 L47.50 46.5 L48.75 49.4 L50.00 40.3 L51.25 44.4 L52.50 39.4 L53.75 39.3 L55.00 43.5 L56.25 44.2 L57.50 41.0 L58.75 42.8 L60.00 45.9 L61.25 43.3 L62.50 35.6 L63.75 45.8 L65.00 45.2 L66.25 36.4 L67.50 40.7 L68.75 36.5 L70.00 36.8 L71.25 38.0 L72.50 28.2 L73.75 38.9 L75.00 35.2 L76.25 37.6 L77.50 30.9 L78.75 35.3 L80.00 33.6 L81.25 27.5 L82.50 32.9 L83.75 29.0 L85.00 23.5 L86.25 34.2 L87.50 34.1 L88.75 31.2 L90.00 23.1 L91.25 24.6 L92.50 29.3 L93.75 27.4 L95.00 28.9 L96.25 24.4 L97.50 29.6 L98.75 19.8 L100.00 16.5" fill="none" stroke="var(--c2)" stroke-width="2" stroke-linejoin="round" clip-path="url(#below)"/>
+      <line x1="0" y1="100" x2="100" y2="100" stroke="#444" stroke-width="1"/>
+    </svg>
+    <span class="evl" style="left:38%;--h:96px"><i class="sw" style="background:var(--c1)"></i>Alpha 5<span>Jun 9</span></span>
+    <span class="evl" style="left:52%;--h:74px"><i class="sw" style="background:var(--c2)"></i>Beta 2<span>Jul 9</span></span>
+    <span class="evl" style="left:76%;--h:52px"><i class="sw" style="background:var(--c1)"></i>Alpha 6<span>Sep 22</span></span>
+    <span class="evl" style="left:86%;--h:30px"><i class="sw" style="background:var(--c2)"></i>Beta 3<span>Sep 29</span></span>
+    <span class="inlbl" style="left:4%;top:8%"><i class="sw" style="background:var(--c1)"></i>Alpha ahead</span>
+    <span class="inlbl" style="left:4%;top:86%"><i class="sw" style="background:var(--c2)"></i>Beta ahead</span>
+    <span class="t y" style="top:0%">100%</span><span class="t y" style="top:50%">50%</span><span class="t y" style="top:100%">0%</span>
+    <span class="t x" style="left:10%">Apr</span><span class="t x" style="left:40%">Jun</span><span class="t x" style="left:70%">Aug</span><span class="t x" style="left:96%">Nov</span>
+    <i class="dot" style="left:100%;top:16.5%;background:var(--c1)"></i><span class="t end" style="left:100%;top:16.5%">84%</span>
+  </div>
+</section>
+
+<!-- Today against every past day: a hero number, then a dot plot (one dot per day,
+     stacked by bin; left = value / max * 100%, bottom = stack index * 9px). -->
+<section>
+  <div class="hero">
+    <div>
+      <div style="color:var(--fg2)">Merged in the last 24 hours</div>
+      <div class="num">503<small>3.4x</small></div>
+      <p style="color:var(--fg2);margin:16px 0 0">A normal day is <b style="color:var(--fg)">150</b>, median of the last 28 days. Busier than 100% of the last 90 days.</p>
+    </div>
+    <div>
+      <p class="cap" style="margin-bottom:28px">Each of the last 90 days. Shaded band is the middle half of the last 28 days.</p>
+      <div class="dots">
+        <div class="band" style="left:15%;width:23%"></div>
+        <div class="norm" style="left:29.8%"><span>normal 150</span></div>
+        <i style="left:0.0%;bottom:0px"></i><i style="left:0.0%;bottom:9px"></i><i style="left:4.8%;bottom:0px"></i><i style="left:7.2%;bottom:0px"></i><i style="left:7.2%;bottom:9px"></i><i style="left:9.5%;bottom:0px"></i><i style="left:9.5%;bottom:9px"></i><i style="left:9.5%;bottom:18px"></i><i style="left:9.5%;bottom:27px"></i><i style="left:11.9%;bottom:0px"></i><i style="left:11.9%;bottom:9px"></i><i style="left:11.9%;bottom:18px"></i><i style="left:11.9%;bottom:27px"></i><i style="left:11.9%;bottom:36px"></i><i style="left:11.9%;bottom:45px"></i><i style="left:11.9%;bottom:54px"></i><i style="left:11.9%;bottom:63px"></i><i style="left:14.3%;bottom:0px"></i><i style="left:14.3%;bottom:9px"></i><i style="left:14.3%;bottom:18px"></i><i style="left:14.3%;bottom:27px"></i><i style="left:16.7%;bottom:0px"></i><i style="left:16.7%;bottom:9px"></i><i style="left:16.7%;bottom:18px"></i><i style="left:16.7%;bottom:27px"></i><i style="left:16.7%;bottom:36px"></i><i style="left:16.7%;bottom:45px"></i><i style="left:19.1%;bottom:0px"></i><i style="left:19.1%;bottom:9px"></i><i style="left:19.1%;bottom:18px"></i><i style="left:19.1%;bottom:27px"></i><i style="left:19.1%;bottom:36px"></i><i style="left:19.1%;bottom:45px"></i><i style="left:19.1%;bottom:54px"></i><i style="left:19.1%;bottom:63px"></i><i style="left:21.5%;bottom:0px"></i><i style="left:21.5%;bottom:9px"></i><i style="left:21.5%;bottom:18px"></i><i style="left:21.5%;bottom:27px"></i><i style="left:21.5%;bottom:36px"></i><i style="left:21.5%;bottom:45px"></i><i style="left:21.5%;bottom:54px"></i><i style="left:23.9%;bottom:0px"></i><i style="left:23.9%;bottom:9px"></i><i style="left:23.9%;bottom:18px"></i><i style="left:23.9%;bottom:27px"></i><i style="left:23.9%;bottom:36px"></i><i style="left:23.9%;bottom:45px"></i><i style="left:23.9%;bottom:54px"></i><i style="left:23.9%;bottom:63px"></i><i style="left:23.9%;bottom:72px"></i><i style="left:23.9%;bottom:81px"></i><i style="left:23.9%;bottom:90px"></i><i style="left:23.9%;bottom:99px"></i><i style="left:23.9%;bottom:108px"></i><i style="left:23.9%;bottom:117px"></i><i style="left:26.2%;bottom:0px"></i><i style="left:26.2%;bottom:9px"></i><i style="left:26.2%;bottom:18px"></i><i style="left:26.2%;bottom:27px"></i><i style="left:28.6%;bottom:0px"></i><i style="left:28.6%;bottom:9px"></i><i style="left:28.6%;bottom:18px"></i><i style="left:28.6%;bottom:27px"></i><i style="left:28.6%;bottom:36px"></i><i style="left:28.6%;bottom:45px"></i><i style="left:28.6%;bottom:54px"></i><i style="left:28.6%;bottom:63px"></i><i style="left:28.6%;bottom:72px"></i><i style="left:28.6%;bottom:81px"></i><i style="left:31.0%;bottom:0px"></i><i style="left:33.4%;bottom:0px"></i><i style="left:33.4%;bottom:9px"></i><i style="left:33.4%;bottom:18px"></i><i style="left:35.8%;bottom:0px"></i><i style="left:35.8%;bottom:9px"></i><i style="left:35.8%;bottom:18px"></i><i style="left:35.8%;bottom:27px"></i><i style="left:35.8%;bottom:36px"></i><i style="left:35.8%;bottom:45px"></i><i style="left:40.6%;bottom:0px"></i><i style="left:40.6%;bottom:9px"></i><i style="left:42.9%;bottom:0px"></i><i style="left:45.3%;bottom:0px"></i><i style="left:52.5%;bottom:0px"></i><i style="left:52.5%;bottom:9px"></i><i style="left:59.6%;bottom:0px"></i><i style="left:66.8%;bottom:0px"></i><i style="left:76.3%;bottom:0px"></i><i style="left:83.5%;bottom:0px"></i>
+        <div class="today"><span>last 24h</span></div>
+        <span class="t" style="left:0%">0</span><span class="t" style="left:50%">252</span><span class="t" style="left:100%">503</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="foot">Example data. Source, sample size, date range and method go here.</div>
+</main>
+</body>
+</html>

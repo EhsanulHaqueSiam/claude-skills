@@ -43,5 +43,11 @@ always safe — it only creates what's missing.
 
 Hand-picked: **html-communication** (publish HTML pages for humans to view),
 **babysit-pr** (monitor a PR: bots, CI, reviews), **file-pr**, **file-upload**,
-**dogfood**, **gpt-taste**. Each fires on its own trigger — see
-`plugins/siam-skills/skills/*/SKILL.md`.
+**dogfood**, **gpt-taste** (runs only when you name it). See
+`plugins/siam-skills/skills/*/SKILL.md` for each trigger.
+
+`file-upload` needs your own host: set `FILE_HOST_URL` and `FILE_HOST_TOKEN`.
+
+`file-pr`, `babysit-pr` and `gpt-taste` are adapted from
+[t3dotgg/tstack](https://github.com/t3dotgg/tstack) and
+[Leonxlnx/taste-skill-classics](https://github.com/Leonxlnx/taste-skill-classics) (both MIT).
